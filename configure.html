@@ -1,0 +1,104 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Private Plex Stremio Addon</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 30px auto; padding: 0 18px; background:#111; color:#eee; }
+    input, select, button { font-size: 16px; padding: 10px; margin: 6px 0; width: 100%; box-sizing: border-box; }
+    button { background:#7b61ff; color:white; border:0; border-radius:8px; cursor:pointer; }
+    button.secondary { background:#333; }
+    .card { background:#1c1c1c; padding:16px; border-radius:12px; margin:14px 0; }
+    .muted { color:#aaa; font-size:14px; }
+    code { background:#000; padding:2px 5px; border-radius:4px; }
+    .hidden { display:none; }
+    label { display:block; margin-top:10px; }
+    .libs label { display:flex; gap:8px; align-items:center; }
+    .libs input { width:auto; }
+  </style>
+</head>
+<body>
+  <h1>Private Plex → Stremio/Flimra</h1>
+  <p class="muted">This creates a private pre-authenticated manifest URL. Flimra will not log into Plex; this addon does it server-side.</p>
+
+  <div class="card">
+    <h2>1. Plex Account Token</h2>
+    <p class="muted">On PC, Plex Web → DevTools Console → <code>localStorage.myPlexAccessToken</code>. Paste token below.</p>
+    <input id="token" placeholder="Plex account token" />
+    <button onclick="discover()">Discover Plex Servers</button>
+  </div>
+
+  <div id="serverCard" class="card hidden">
+    <h2>2. Choose Server</h2>
+    <select id="server"></select>
+    <button onclick="loadLibraries()">Load Libraries</button>
+  </div>
+
+  <div id="libsCard" class="card hidden">
+    <h2>3. Choose Libraries</h2>
+    <div id="libs" class="libs"></div>
+    <button onclick="saveConfig()">Generate Private Manifest</button>
+  </div>
+
+  <div id="resultCard" class="card hidden">
+    <h2>4. Add This Manifest</h2>
+    <input id="manifestUrl" readonly />
+    <button onclick="copyManifest()">Copy Manifest URL</button>
+    <p class="muted">Open this URL in a browser first. It should show JSON. Then paste it into Flimra/Stremio.</p>
+  </div>
+
+  <div id="log" class="card muted"></div>
+
+<script>
+let discovered = [];
+function log(x){ document.getElementById('log').textContent = typeof x === 'string' ? x : JSON.stringify(x,null,2); }
+async function discover(){
+  const token = document.getElementById('token').value.trim();
+  if(!token) return log('Paste Plex token first.');
+  const r = await fetch('/api/discover', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({token})});
+  const j = await r.json();
+  if(!r.ok) return log(j);
+  discovered = j.servers || [];
+  const sel = document.getElementById('server');
+  sel.innerHTML = '';
+  discovered.forEach((s,i)=>{
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = `${s.name} ${s.owned ? '(owned)' : '(shared)'} — ${s.uri}`;
+    sel.appendChild(opt);
+  });
+  document.getElementById('serverCard').classList.remove('hidden');
+  log(`Found ${discovered.length} server connection(s).`);
+}
+async function loadLibraries(){
+  const token = document.getElementById('token').value.trim();
+  const server = discovered[Number(document.getElementById('server').value)];
+  const r = await fetch('/api/libraries', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({token, server})});
+  const j = await r.json();
+  if(!r.ok) return log(j);
+  const div = document.getElementById('libs');
+  div.innerHTML = '';
+  (j.libraries||[]).forEach(lib=>{
+    const label = document.createElement('label');
+    label.innerHTML = `<input type="checkbox" checked value="${lib.key}" data-type="${lib.type}" data-title="${lib.title}"> ${lib.title} (${lib.type})`;
+    div.appendChild(label);
+  });
+  document.getElementById('libsCard').classList.remove('hidden');
+  log(`Loaded ${(j.libraries||[]).length} libraries.`);
+}
+async function saveConfig(){
+  const token = document.getElementById('token').value.trim();
+  const server = discovered[Number(document.getElementById('server').value)];
+  const libraries = Array.from(document.querySelectorAll('#libs input:checked')).map(x=>({key:x.value,type:x.dataset.type,title:x.dataset.title}));
+  const r = await fetch('/api/config', {method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify({token, server, libraries})});
+  const j = await r.json();
+  if(!r.ok) return log(j);
+  document.getElementById('manifestUrl').value = j.manifestUrl;
+  document.getElementById('resultCard').classList.remove('hidden');
+  log('Manifest generated.');
+}
+function copyManifest(){ navigator.clipboard.writeText(document.getElementById('manifestUrl').value); }
+</script>
+</body>
+</html>

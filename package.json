@@ -1,0 +1,19 @@
+{
+  "name": "private-plex-stremio-addon",
+  "version": "1.0.0",
+  "description": "Private pre-authenticated Plex addon for Stremio-compatible clients like Flimra.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.9",
+    "body-parser": "^1.20.3",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "uuid": "^11.0.5"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
